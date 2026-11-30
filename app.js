@@ -1,7 +1,7 @@
 import {
   STREAM_COLORS, buildHeadSize, buildTrailHeads, createCake, drawBuildHead,
-  cakeTimeline, drawCake, randomizeCakeOrbits, randomRainbowColor, recolorCandles, startCakeColorWave
-} from "./cake.js?v=20";
+  cakeBlessingColors, cakeTimeline, drawCake, randomizeCakeOrbits, randomRainbowColor, recolorCandles, startCakeColorWave
+} from "./cake.js?v=21";
 
 (() => {
   "use strict";
@@ -566,7 +566,10 @@ import {
       }
       hearts.push({ x: rand(18, w - 18), y: h + rand(10, h * .45), color, sprite: heartSprites.get(color), size: rand(18, 48), start: now + rand(0, 900), duration: rand(3300, 5100), sway: rand(10, 34), rise: rand(h * .55, h * .95), phase: rand(0, TAU) });
     }
-    secretCelebration = { hearts, text: secretBlessings[Math.floor(Math.random() * secretBlessings.length)], start: now, end: now + 6200 };
+    secretCelebration = {
+      hearts, text: secretBlessings[Math.floor(Math.random() * secretBlessings.length)],
+      colors: cakeBlessingColors(cakeColorWave), start: now, end: now + 6200
+    };
   }
 
   function drawSecretCelebration(now) {
@@ -582,7 +585,22 @@ import {
     }
     const textY = layout.numberY + layout.numberSize * .72 + (layout.cakeY - layout.numberY) * .18;
     const textSize = clamp(Math.min(w, h) * .065, 22, 36);
-    ctx.save(); ctx.globalCompositeOperation = "lighter"; ctx.globalAlpha = Math.min(1, ease(q * 4)) * (1 - ease((q - .78) / .22)); ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.font = `400 ${textSize}px "Birthday Name", "YouYuan", sans-serif`; const textGradient = ctx.createLinearGradient(layout.centerX - textSize * 5, textY, layout.centerX + textSize * 5, textY); textGradient.addColorStop(0, "#8edcff"); textGradient.addColorStop(.5, "#ffffff"); textGradient.addColorStop(1, "#b9d7ff"); ctx.fillStyle = textGradient; ctx.shadowColor = "#86dfff"; ctx.shadowBlur = 20; ctx.fillText(secretCelebration.text, layout.centerX, textY + Math.sin(q * TAU * 2) * 2); ctx.restore();
+    const { edge, highlight, glow } = secretCelebration.colors;
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    ctx.globalAlpha = ease(q * 4) * (1 - ease((q - .78) / .22));
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.font = `400 ${textSize}px "Birthday Name", "YouYuan", sans-serif`;
+    const textGradient = ctx.createLinearGradient(layout.centerX - textSize * 5, textY, layout.centerX + textSize * 5, textY);
+    textGradient.addColorStop(0, edge);
+    textGradient.addColorStop(.5, highlight);
+    textGradient.addColorStop(1, edge);
+    ctx.fillStyle = textGradient;
+    ctx.shadowColor = glow;
+    ctx.shadowBlur = 20;
+    ctx.fillText(secretCelebration.text, layout.centerX, textY + Math.sin(q * TAU * 2) * 2);
+    ctx.restore();
   }
 
   function drawFinalCelebration(now, elapsed) {

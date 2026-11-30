@@ -16,10 +16,11 @@ const CAKE_THEMES = [
   CAKE_COLORS,
   ["244,101,32", "255,151,57", "255,190,108", "255,240,211", "255,202,127", "255,172,140", "255,219,157"],
   ["228,69,141", "255,122,182", "255,170,213", "255,232,247", "255,205,174", "228,162,237", "255,190,222"],
-  ["194,208,221", "224,231,243", "243,247,255", "255,255,255", "255,246,221", "232,233,252", "250,234,240"]
+  ["194,208,221", "224,231,243", "243,247,255", "255,255,255", "255,246,221", "232,233,252", "250,234,240"],
+  ["124,65,224", "159,99,248", "202,155,255", "243,224,255", "221,177,250", "176,162,255", "234,174,255"]
 ].map(theme => theme.map(color => color.split(",").map(Number)));
 const COLOR_WAVE_BANDS = 14;
-const COLOR_WAVE_MS = 2500;
+const COLOR_WAVE_MS = 3500;
 const CANDLE_BANDS = [
   { total: 9, radius: .418, height: .074 },
   { total: 7, radius: .305, height: .078 },
@@ -64,6 +65,11 @@ export function startCakeColorWave(current, now) {
   const target = choice + (choice >= previous ? 1 : 0);
   const from = current ? colorWavePalettes(current, now) : [CAKE_THEMES[0]];
   return { from, target, start: now };
+}
+
+export function cakeBlessingColors(wave) {
+  const [, glow, edge, highlight] = CAKE_THEMES[wave?.target ?? 0];
+  return { glow: `rgb(${glow})`, edge: `rgb(${edge})`, highlight: `rgb(${highlight})` };
 }
 
 function colorWavePalettes(wave, now) {
