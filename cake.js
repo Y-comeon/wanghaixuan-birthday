@@ -20,7 +20,8 @@ const CAKE_THEMES = [
   ["124,65,224", "159,99,248", "202,155,255", "243,224,255", "221,177,250", "176,162,255", "234,174,255"]
 ].map(theme => theme.map(color => color.split(",").map(Number)));
 const COLOR_WAVE_BANDS = 14;
-const COLOR_WAVE_MS = 3500;
+const COLOR_WAVE_MS = 3000;
+const DIGIT_WAVE_MS = 1000;
 const CANDLE_BANDS = [
   { total: 9, radius: .418, height: .074 },
   { total: 7, radius: .305, height: .078 },
@@ -72,19 +73,33 @@ export function cakeBlessingColors(wave) {
   return { glow: `rgb(${glow})`, edge: `rgb(${edge})`, highlight: `rgb(${highlight})` };
 }
 
+export function cakeDigitColors(from, wave, now) {
+  if (!wave || now <= wave.start + COLOR_WAVE_MS) return from;
+  const target = CAKE_THEMES[wave.target][2];
+  const progress = (now - wave.start - COLOR_WAVE_MS) / DIGIT_WAVE_MS;
+  if (progress >= 1) return [target];
+  return Array.from({ length: COLOR_WAVE_BANDS }, (_, band) =>
+    blendWaveColor(from[band] ?? from[0], target, progress, band)
+  );
+}
+
+function blendWaveColor(from, target, progress, band) {
+  const weight = ease((progress - .62 * band / (COLOR_WAVE_BANDS - 1)) / .38);
+  const shine = 4 * weight * (1 - weight) * .18;
+  return from.map((channel, index) => {
+    const blend = channel + (target[index] - channel) * weight;
+    return blend + (255 - blend) * shine;
+  });
+}
+
 function colorWavePalettes(wave, now) {
   const target = CAKE_THEMES[wave?.target ?? 0];
   if (!wave || now >= wave.start + COLOR_WAVE_MS) return [target];
   const progress = clamp01((now - wave.start) / COLOR_WAVE_MS);
   if (progress === 0) return wave.from;
   return Array.from({ length: COLOR_WAVE_BANDS }, (_, band) => {
-    const weight = ease((progress - .62 * band / (COLOR_WAVE_BANDS - 1)) / .38);
-    const shine = 4 * weight * (1 - weight) * .18;
     const from = wave.from[band] ?? wave.from[0];
-    return from.map((color, tone) => color.map((channel, index) => {
-      const blend = channel + (target[tone][index] - channel) * weight;
-      return blend + (255 - blend) * shine;
-    }));
+    return from.map((color, tone) => blendWaveColor(color, target[tone], progress, band));
   });
 }
 

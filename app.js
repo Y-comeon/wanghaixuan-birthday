@@ -1,7 +1,8 @@
 import {
   STREAM_COLORS, buildHeadSize, buildTrailHeads, createCake, drawBuildHead,
-  cakeBlessingColors, cakeTimeline, drawCake, randomizeCakeOrbits, randomRainbowColor, recolorCandles, startCakeColorWave
-} from "./cake.js?v=21";
+  cakeBlessingColors, cakeDigitColors, cakeTimeline, drawCake, randomizeCakeOrbits,
+  randomRainbowColor, recolorCandles, startCakeColorWave
+} from "./cake.js?v=23";
 
 (() => {
   "use strict";
@@ -35,7 +36,7 @@ import {
   let lowDetail = false, samples = 0, slowSamples = 0;
   let cake, layout, nameGlyphs, compactCake, background, englishRun;
   let pixelRatio, nameImage, englishImage;
-  let digitColors;
+  let digitColorsFrom, digitTop, digitBottom;
   const floatingHearts = [];
   const heartSprites = new Map();
   const nameBursts = [];
@@ -556,6 +557,7 @@ import {
   }
 
   function launchFullHeartCelebration(now) {
+    digitColorsFrom = cakeDigitColors(digitColorsFrom, cakeColorWave, now);
     cakeColorWave = startCakeColorWave(cakeColorWave, now);
     const hearts = [];
     for (let i = 0; i < (reduced ? 24 : 42); i++) {
@@ -697,6 +699,9 @@ import {
       { points: flourish(joinPoints(sampleCubic({ x: -35, y: -13, z: 0 }, { x: -18, y: -39, z: 0 }, { x: 23, y: -42, z: 0 }, { x: 29, y: -18, z: 0 }, 42), sampleCubic({ x: 29, y: -18, z: 0 }, { x: 35, y: 2, z: 0 }, { x: 4, y: 17, z: 0 }, { x: -30, y: 43, z: 0 }, 42), sampleCubic({ x: -30, y: 43, z: 0 }, { x: -2, y: 40, z: 0 }, { x: 23, y: 43, z: 0 }, { x: 37, y: 38, z: 0 }, 26))), delay: 0, offsetX: -36 },
       { points: flourish(joinPoints(sampleCubic({ x: 5, y: -14, z: 1 }, { x: 13, y: -21, z: 1 }, { x: 20, y: -31, z: 1 }, { x: 24, y: -35, z: 1 }, 22), sampleCubic({ x: 24, y: -35, z: 1 }, { x: 21, y: -10, z: 1 }, { x: 21, y: 18, z: 1 }, { x: 21, y: 45, z: 1 }, 44), sampleCubic({ x: 21, y: 45, z: 1 }, { x: 20, y: 50, z: 1 }, { x: 32, y: 48, z: 1 }, { x: 39, y: 45, z: 1 }, 18))), delay: .43, offsetX: 38 }
     ];
+    const digitHeights = numberStrokes.flatMap(stroke => stroke.points.map(point => point.y));
+    digitTop = Math.min(...digitHeights);
+    digitBottom = Math.max(...digitHeights);
     englishRun = createLatinRun("Happy Birthday for", layout.englishSize, layout.englishY, 7.7, 1.85);
     nextBlessingAt = 0; nextMeteorAt = 0; activeBlessings = []; lastBlessing = ""; meteors = [];
     const ringCount = reduced ? 10 : 18;
@@ -878,10 +883,10 @@ import {
     ctx.restore();
     }
   }
-  function drawParticlePath(points, progress, mapPoint, color, width, t, phase = 0, persistent = true, glowScale = 1, opacity = .76, target = ctx) {
+  function drawParticlePath(points, progress, mapPoint, color, width, t, phase = 0, persistent = true, glowScale = 1, opacity = .76, target = ctx, glow = color) {
     if (!points.length || progress <= 0) return;
     const last = Math.max(0, Math.floor((points.length - 1) * progress));
-    target.save(); target.globalCompositeOperation = "lighter"; target.fillStyle = color; target.shadowColor = color; target.shadowBlur = (10 + width * 4) * glowScale;
+    target.save(); target.globalCompositeOperation = "lighter"; target.fillStyle = color; target.shadowColor = glow; target.shadowBlur = (10 + width * 4) * glowScale;
     target.beginPath();
     for (let i = 0; i <= last; i++) {
       const point = points[i]; if (!point) continue;
@@ -909,14 +914,26 @@ import {
         t, run.phase + index * .73, false, .24, .78, target);
     });
   }
-  function drawText(t, elapsed) {
+  function drawText(now, elapsed) {
+    const t = now / 1000;
     const { centerX: cx, numberY, numberSize } = layout;
     const float = Math.sin(t * .85) * (motionPreference.matches ? .8 : 2.5);
     const numberProgress = clamp((elapsed - 5.55) / 2.05, 0, 1), numberScale = numberSize / 100;
-    numberStrokes.forEach((stroke, index) => {
+    const digitColors = cakeDigitColors(digitColorsFrom, cakeColorWave, now)
+      .map(color => `rgb(${color.map(Math.round)})`);
+    const glow = digitColors[Math.floor(digitColors.length / 2)];
+    let digitFill = digitColors[0];
+    if (digitColors.length > 1) {
+      const baseline = numberY + float;
+      digitFill = ctx.createLinearGradient(cx, baseline + digitBottom * numberScale,
+        cx, baseline + digitTop * numberScale);
+      digitColors.forEach((color, band) => digitFill.addColorStop(band / (digitColors.length - 1), color));
+    }
+    numberStrokes.forEach(stroke => {
       const q = ease(clamp((numberProgress - stroke.delay) / (1 - stroke.delay), 0, 1));
       const numberMap = p => ({ x: cx + (p.x + stroke.offsetX) * numberScale, y: numberY + p.y * numberScale + float, depth: 0 });
-      drawParticlePath(stroke.points, q, numberMap, digitColors[index], reduced ? 2.05 : 2.4, t, stroke.delay * 7);
+      drawParticlePath(stroke.points, q, numberMap, digitFill, reduced ? 2.05 : 2.4,
+        t, stroke.delay * 7, true, 1, .76, ctx, glow);
     });
     const numberReveal = ease(numberProgress);
     for (const p of ringDots) {
@@ -1053,7 +1070,7 @@ import {
     drawBackground(elapsed); drawFireworks(dt); drawMeteors(dt, now);
     const sliceFocus = drawCake(ctx, cake, elapsed, layout, motionPreference.matches, lowDetail, cakeColorWave, now);
     drawJuiceSpray(now, elapsed, sliceFocus);
-    drawText(t, elapsed); drawNameBursts(now); drawBlessing(now, 1 - sliceFocus);
+    drawText(now, elapsed); drawNameBursts(now); drawBlessing(now, 1 - sliceFocus);
     drawFloatingHearts(now);
     drawSecretCelebration(now);
     drawFinalCelebration(now, elapsed);
@@ -1068,8 +1085,7 @@ import {
     cakeHint.hidden = false;
     recolorCandles(cake);
     randomizeCakeOrbits(cake);
-    const digitColor = randomRainbowColor();
-    digitColors = [digitColor, digitColor];
+    digitColorsFrom = [randomRainbowColor().slice(4, -1).split(",").map(Number)];
     intro = true;
     introStart = start;
     stage.classList.add("playing");
