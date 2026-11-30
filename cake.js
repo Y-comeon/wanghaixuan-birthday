@@ -12,6 +12,14 @@ const DEPTH_LEVELS = 5;
 const CAKE_COLORS = ["64,153,255", "74,194,255", "129,220,255", "220,250,255", "255,207,134", "207,169,253", "255,157,193"];
 const RAINBOW_COLORS = ["255,73,102", "255,145,63", "255,221,83", "104,243,126", "65,235,225", "106,143,255", "206,128,255"];
 const COLORS = [...CAKE_COLORS, ...RAINBOW_COLORS];
+const CAKE_THEMES = [
+  CAKE_COLORS,
+  ["244,101,32", "255,151,57", "255,190,108", "255,240,211", "255,202,127", "255,172,140", "255,219,157"],
+  ["228,69,141", "255,122,182", "255,170,213", "255,232,247", "255,205,174", "228,162,237", "255,190,222"],
+  ["194,208,221", "224,231,243", "243,247,255", "255,255,255", "255,246,221", "232,233,252", "250,234,240"]
+].map(theme => theme.map(color => color.split(",").map(Number)));
+const COLOR_WAVE_BANDS = 14;
+const COLOR_WAVE_MS = 2500;
 const CANDLE_BANDS = [
   { total: 9, radius: .418, height: .074 },
   { total: 7, radius: .305, height: .078 },
@@ -49,6 +57,35 @@ const ease = value => {
   const q = clamp01(value);
   return q * q * (3 - 2 * q);
 };
+
+export function startCakeColorWave(current, now) {
+  const previous = current?.target ?? 0;
+  const choice = Math.floor(rand(0, CAKE_THEMES.length - 1));
+  const target = choice + (choice >= previous ? 1 : 0);
+  const from = current ? colorWavePalettes(current, now) : [CAKE_THEMES[0]];
+  return { from, target, start: now };
+}
+
+function colorWavePalettes(wave, now) {
+  const target = CAKE_THEMES[wave?.target ?? 0];
+  if (!wave || now >= wave.start + COLOR_WAVE_MS) return [target];
+  const progress = clamp01((now - wave.start) / COLOR_WAVE_MS);
+  if (progress === 0) return wave.from;
+  return Array.from({ length: COLOR_WAVE_BANDS }, (_, band) => {
+    const weight = ease((progress - .62 * band / (COLOR_WAVE_BANDS - 1)) / .38);
+    const shine = 4 * weight * (1 - weight) * .18;
+    const from = wave.from[band] ?? wave.from[0];
+    return from.map((color, tone) => color.map((channel, index) => {
+      const blend = channel + (target[tone][index] - channel) * weight;
+      return blend + (255 - blend) * shine;
+    }));
+  });
+}
+
+function colorWaveBand(angle, height) {
+  const position = clamp01((height + .11 + .073 * Math.sin(angle * 2 + height * 9)) / .75);
+  return Math.round(position * (COLOR_WAVE_BANDS - 1));
+}
 
 function glowSprite(color) {
   const sprite = document.createElement("canvas");
@@ -133,11 +170,14 @@ export function createCake(compact, previousCandles = [], previousOrbits = []) {
   const particles = [];
   const count = amount => Math.round(amount * (compact ? .44 : .77));
   let cuttable = false;
+  let isCakeBody = true;
   const add = (angle, radius, y, color, start, end, size, side = false) => {
     particles.push({
       angle, radius, x: Math.cos(angle) * radius, y, z: Math.sin(angle) * radius * .88,
       cut: cuttable && Math.cos(angle - CUT_ANGLE) > CUT_EDGE,
-      color, start, end, size, side, drift: rand(0, TAU), scatter: rand(.35, .64)
+      color, start, end, size, side,
+      waveBand: isCakeBody ? colorWaveBand(angle, y) : -1,
+      drift: rand(0, TAU), scatter: rand(.35, .64)
     });
   };
 
@@ -197,6 +237,7 @@ export function createCake(compact, previousCandles = [], previousOrbits = []) {
   const cutFaces = createCutFaces(tiers[0], tiers[1].radius, compact);
 
   const candles = [];
+  isCakeBody = false;
   for (const [tierIndex, band] of CANDLE_BANDS.entries()) {
     // Leave the removable wedge clear so the lower candles stay on the cake.
     const gap = tierIndex === 0 ? CUT_HALF_WIDTH + .105 : 0;
@@ -231,7 +272,7 @@ export function createCake(compact, previousCandles = [], previousOrbits = []) {
 
   return {
     particles, candles, cutFaces, heart: createHeartSprite(),
-    groups: Array.from({ length: COLORS.length * DEPTH_LEVELS }, () => []),
+    groups: Array.from({ length: (COLORS.length + CAKE_COLORS.length * COLOR_WAVE_BANDS) * DEPTH_LEVELS }, () => []),
     candleGlow: glowSprite("255,198,101"),
     orbitGlows: ORBIT_COLORS.map(glowSprite),
     orbits: previousOrbits,
@@ -278,7 +319,8 @@ function createCutFaces({ radius, top, bottom }, coveredRadius, compact) {
   const add = (points, angle, radial, y, color) => {
     points.push({
       x: radial * Math.cos(angle), y, z: radial * Math.sin(angle) * .88,
-      color, size: rand(.69, 1.45), drift: rand(0, TAU), radius: radial
+      color, size: rand(.69, 1.45), drift: rand(0, TAU), radius: radial,
+      waveBand: colorWaveBand(angle, y)
     });
   };
   for (const edge of [-1, 1]) {
@@ -525,7 +567,7 @@ function drawHearts(ctx, sprite, phase, centerX, centerY, scale, viewportWidth, 
   ctx.restore();
 }
 
-export function drawCake(ctx, cake, elapsed, layout, calm, lowDetail) {
+export function drawCake(ctx, cake, elapsed, layout, calm, lowDetail, colorWave, now) {
   const { centerX: normalX, cakeY, cakeSize: normalSize, viewportWidth } = layout;
   const slice = sliceAt(elapsed);
   const focus = slice?.focus ?? 0;
@@ -604,8 +646,17 @@ export function drawCake(ctx, cake, elapsed, layout, calm, lowDetail) {
   }
 
   const { groups } = cake;
-  for (const group of groups) group.length = 0;
-  const plot = (color, light, size) => {
+  const palettes = colorWavePalettes(colorWave, now);
+  const activeWave = palettes.length > 1;
+  const colors = colorWave
+    ? [...COLORS, ...palettes.flatMap(palette => palette.map(color => color.map(Math.round).join(",")))]
+    : COLORS;
+  const groupCount = colors.length * DEPTH_LEVELS;
+  for (let i = 0; i < groupCount; i++) groups[i].length = 0;
+  const plot = ({ color, waveBand }, light, size) => {
+    if (colorWave && waveBand >= 0) {
+      color += COLORS.length + (activeWave ? waveBand * CAKE_COLORS.length : 0);
+    }
     const level = Math.min(DEPTH_LEVELS - 1, Math.floor(clamp01(light) * DEPTH_LEVELS));
     groups[color * DEPTH_LEVELS + level].push(x, y, size);
   };
@@ -638,7 +689,7 @@ export function drawCake(ctx, cake, elapsed, layout, calm, lowDetail) {
     const arrival = forming ? Math.sin(Math.PI * scatter) * (calm ? .14 : .32) : 0;
     const light = ((coloredWax ? .32 : .14) + facing * .82 + depth * .16 + arrival) * twinkle * ease((elapsed - p.start) * 4.2);
     const size = p.size * pointSize * scale * ((coloredWax ? 1.04 : .9) + Math.max(-.13, depth * .31) + arrival * .58);
-    plot(p.color, light, size);
+    plot(p, light, size);
   }
   if (focus > .015) {
     const { walls, interior, toppings } = cake.cutFaces;
@@ -646,7 +697,7 @@ export function drawCake(ctx, cake, elapsed, layout, calm, lowDetail) {
     for (let i = 0; i < walls.length; i += stride) {
       const p = walls[i];
       project(p.x, p.y, p.z);
-      plot(p.color, reveal * .53, p.size * pointSize * scale * reveal);
+      plot(p, reveal * .53, p.size * pointSize * scale * reveal);
     }
     for (const points of [walls, interior, toppings]) {
       for (let i = 0; i < points.length; i += stride) {
@@ -658,14 +709,15 @@ export function drawCake(ctx, cake, elapsed, layout, calm, lowDetail) {
         const fade = points === toppings ? ease((travel - .38) / .58) : ease(travel * 2.8);
         const frosting = p.color === 3 || p.color >= 5;
         const light = fade * ((frosting ? .93 : .66) + .14 * Math.sin(p.drift + drift * 2.4));
-        plot(p.color, light, p.size * pointSize * scale * fade * (frosting ? 1.20 : 1));
+        plot(p, light, p.size * pointSize * scale * fade * (frosting ? 1.20 : 1));
       }
     }
   }
-  for (const [index, group] of groups.entries()) {
+  for (let index = 0; index < groupCount; index++) {
+    const group = groups[index];
     if (!group.length) continue;
     const level = index % DEPTH_LEVELS;
-    ctx.fillStyle = `rgb(${COLORS[Math.floor(index / DEPTH_LEVELS)]})`;
+    ctx.fillStyle = `rgb(${colors[Math.floor(index / DEPTH_LEVELS)]})`;
     ctx.globalAlpha = .08 + level * .203;
     ctx.beginPath();
     for (let i = 0; i < group.length; i += 3) {

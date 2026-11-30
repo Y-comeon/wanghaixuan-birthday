@@ -1,7 +1,7 @@
 import {
   STREAM_COLORS, buildHeadSize, buildTrailHeads, createCake, drawBuildHead,
-  cakeTimeline, drawCake, randomizeCakeOrbits, randomRainbowColor, recolorCandles
-} from "./cake.js?v=19";
+  cakeTimeline, drawCake, randomizeCakeOrbits, randomRainbowColor, recolorCandles, startCakeColorWave
+} from "./cake.js?v=20";
 
 (() => {
   "use strict";
@@ -44,6 +44,7 @@ import {
   let juiceBursts = [false, false];
   let clickCount = 0;
   let secretCelebration = null;
+  let cakeColorWave = null;
   let nameCelebration = null;
   let celebrationCycle = -1;
   let stars = [], dust = [], fireworks = [], meteors = [], numberStrokes = [], ringDots = [];
@@ -329,6 +330,7 @@ import {
     juiceCycle = -1;
     juiceBursts = [false, false];
     secretCelebration = nameCelebration = null;
+    cakeColorWave = null;
     clickCount = 0;
     celebrationCycle = -1;
     fireworks = [];
@@ -554,6 +556,7 @@ import {
   }
 
   function launchFullHeartCelebration(now) {
+    cakeColorWave = startCakeColorWave(cakeColorWave, now);
     const hearts = [];
     for (let i = 0; i < (reduced ? 24 : 42); i++) {
       const color = randomRainbowColor();
@@ -1030,7 +1033,7 @@ import {
       }
     }
     drawBackground(elapsed); drawFireworks(dt); drawMeteors(dt, now);
-    const sliceFocus = drawCake(ctx, cake, elapsed, layout, motionPreference.matches, lowDetail);
+    const sliceFocus = drawCake(ctx, cake, elapsed, layout, motionPreference.matches, lowDetail, cakeColorWave, now);
     drawJuiceSpray(now, elapsed, sliceFocus);
     drawText(t, elapsed); drawNameBursts(now); drawBlessing(now, 1 - sliceFocus);
     drawFloatingHearts(now);
